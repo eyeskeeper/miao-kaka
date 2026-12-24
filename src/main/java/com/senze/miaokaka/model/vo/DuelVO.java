@@ -53,7 +53,7 @@ public class DuelVO implements Serializable {
      */
     private Boolean aiReview;
 
-    private Integer depositPerMember;
+    private long depositPerMember;
 
     private Integer totalDays;
 
@@ -73,7 +73,7 @@ public class DuelVO implements Serializable {
      */
     private Integer maxMembers;
 
-    private Integer totalPool;
+    private long totalPool;
 
     private Boolean settled;
 
@@ -180,7 +180,7 @@ public class DuelVO implements Serializable {
          */
         private Integer days;
 
-        private Integer deposit;
+        private long deposit;
 
         /**
          * 0:已加入, 1:进行中, 2:已结算, 3:已退出

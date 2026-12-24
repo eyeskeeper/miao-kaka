@@ -44,7 +44,6 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
 
@@ -142,7 +141,7 @@ public class DuelController {
     }
 
     @PostMapping("/{duelId}/applications/review")
-    @Operation(summary = "审批加入申请", description = "仅组长；通过时扣押金入组，申请人喵币不足则自动拒绝并留痕")
+    @Operation(summary = "审批加入申请", description = "仅组长；通过时扣押金入组，申请人现金余额不足则自动拒绝并留痕")
     public BaseResponse<String> reviewApplication(@PathVariable Long duelId,
                                                   @Valid @RequestBody JoinApplicationReviewRequest request,
                                                   HttpServletRequest servletRequest) {
@@ -151,7 +150,7 @@ public class DuelController {
     }
 
     @PostMapping("/{duelId}/applications/approve-all")
-    @Operation(summary = "一键通过全部申请", description = "仅组长、仅招募中；按申请顺序逐个通过（喵币不足自动拒绝留痕）；到人数上限即停止，剩余申请保持待审")
+    @Operation(summary = "一键通过全部申请", description = "仅组长、仅招募中；按申请顺序逐个通过（现金余额不足自动拒绝留痕）；到人数上限即停止，剩余申请保持待审")
     public BaseResponse<com.senze.miaokaka.model.vo.ApplicationsApproveAllVO> approveAll(
             @PathVariable Long duelId, HttpServletRequest servletRequest) {
         User user = userService.getLoginUser(servletRequest);
@@ -227,13 +226,14 @@ public class DuelController {
     }
 
     @PostMapping("/{duelId}/check_in")
-    @Operation(summary = "死斗打卡", description = "multipart 上传照片凭证（≤5MB jpg/png/webp）；记录进入待审核（组内互审局按错位环派单；开 AI 预审的建议通过直接免人工），审核通过才生效")
+    @Operation(summary = "死斗打卡", description = "提交 /upload/image 返回的 key（imageKey 必填、previewKey 建议同传）；记录进入待审核（组内互审局按错位环派单；开 AI 预审的建议通过直接免人工），审核通过才生效")
     public BaseResponse<CheckInResultVO> checkIn(@PathVariable Long duelId,
-                                                 @RequestParam("image") MultipartFile image,
+                                                 @RequestParam("imageKey") String imageKey,
+                                                 @RequestParam(value = "previewKey", required = false) String previewKey,
                                                  @RequestParam(value = "remark", required = false) String remark,
                                                  HttpServletRequest servletRequest) {
         User user = userService.getLoginUser(servletRequest);
-        return ResultUtils.success(duelBattleService.checkIn(user.getId(), duelId, image, remark));
+        return ResultUtils.success(duelBattleService.checkIn(user.getId(), duelId, imageKey, previewKey, remark));
     }
 
     @GetMapping("/{duelId}/review/pending")

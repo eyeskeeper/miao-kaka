@@ -38,5 +38,5 @@ public interface DuelSettlementService {
      * 每日缺卡分成：打卡时领取昨日缺卡池的均分（昨日有效打卡者才有资格；
      * 第一天/组队局/无人缺卡返回 0）。须在打卡事务内调用。
      */
-    int shareYesterdayPool(Duel duel, DuelMember member);
+    long shareYesterdayPool(Duel duel, DuelMember member);
 }

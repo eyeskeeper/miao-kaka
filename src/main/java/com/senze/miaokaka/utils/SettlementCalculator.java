@@ -19,32 +19,32 @@ public final class SettlementCalculator {
     /**
      * 成员押金与确认天数
      */
-    public record MemberStake(Long userId, int deposit, int days) {
+    public record MemberStake(Long userId, long deposit, int days) {
     }
 
     /**
      * 结算结果：各成员返还额与奖池分得额（不含本金以外的任何调整）
      */
-    public record SettlementResult(Map<Long, Integer> refunds, Map<Long, Integer> poolShares, int sunk) {
+    public record SettlementResult(Map<Long, Long> refunds, Map<Long, Long> poolShares, long sunk) {
     }
 
     /**
      * 按天数占比拆分一笔金额（移除罚没池/奖池共用）：floor 分配，余数返回给调用方沉没
      */
-    public static SplitResult splitByDays(int amount, List<MemberStake> members) {
-        Map<Long, Integer> shares = new HashMap<>();
+    public static SplitResult splitByDays(long amount, List<MemberStake> members) {
+        Map<Long, Long> shares = new HashMap<>();
         long totalDays = members == null ? 0
                 : members.stream().mapToLong(m -> Math.max(m.days(), 0)).sum();
-        int allocated = 0;
+        long allocated = 0;
         if (amount > 0 && totalDays > 0) {
             for (MemberStake m : members) {
                 int days = Math.max(m.days(), 0);
                 if (days == 0) {
                     continue;
                 }
-                int share = amount * days / (int) totalDays;
+                long share = amount * days / totalDays;
                 if (share > 0) {
-                    shares.merge(m.userId(), share, Integer::sum);
+                    shares.merge(m.userId(), share, Long::sum);
                     allocated += share;
                 }
             }
@@ -55,7 +55,7 @@ public final class SettlementCalculator {
     /**
      * 拆分结果：分得明细 + 未能分配（沉没）的余数
      */
-    public record SplitResult(Map<Long, Integer> shares, int remainder) {
+    public record SplitResult(Map<Long, Long> shares, long remainder) {
     }
 
     /**
@@ -63,23 +63,23 @@ public final class SettlementCalculator {
      * @param members   成员押金与确认天数（days 允许 > T 的防御性钳制在此处理）
      */
     public static SettlementResult settle(int totalDays, List<MemberStake> members) {
-        Map<Long, Integer> refunds = new HashMap<>();
-        Map<Long, Integer> shares = new HashMap<>();
-        int[] sunk = {0};
+        Map<Long, Long> refunds = new HashMap<>();
+        Map<Long, Long> shares = new HashMap<>();
+        long[] sunk = {0};
         if (members == null || members.isEmpty() || totalDays <= 0) {
             return new SettlementResult(refunds, shares, 0);
         }
         // 1. 自退 + 计算没收
-        Map<Long, Integer> forfeits = new HashMap<>();
+        Map<Long, Long> forfeits = new HashMap<>();
         for (MemberStake m : members) {
             int days = Math.min(Math.max(m.days(), 0), totalDays);
-            int refund = Math.min(m.deposit(), m.deposit() * days / totalDays);
+            long refund = Math.min(m.deposit(), m.deposit() * days / totalDays);
             refunds.put(m.userId(), refund);
             forfeits.put(m.userId(), m.deposit() - refund);
         }
         // 2. 每笔没收按"其余成员天数占比"再分配，无人可分则沉没
         for (MemberStake m : members) {
-            int forfeit = forfeits.get(m.userId());
+            long forfeit = forfeits.get(m.userId());
             if (forfeit <= 0) {
                 continue;
             }
@@ -91,7 +91,7 @@ public final class SettlementCalculator {
                 sunk[0] += forfeit;
                 continue;
             }
-            int allocated = 0;
+            long allocated = 0;
             for (MemberStake other : members) {
                 if (other.userId().equals(m.userId())) {
                     continue;
@@ -100,9 +100,9 @@ public final class SettlementCalculator {
                 if (otherDays == 0) {
                     continue;
                 }
-                int share = forfeit * otherDays / (int) otherDaysSum;
+                long share = forfeit * otherDays / otherDaysSum;
                 if (share > 0) {
-                    shares.merge(other.userId(), share, Integer::sum);
+                    shares.merge(other.userId(), share, Long::sum);
                     allocated += share;
                 }
             }

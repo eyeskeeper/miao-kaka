@@ -73,9 +73,9 @@ public class Duel implements Serializable {
     private Integer aiReview;
 
     /**
-     * 每人押金（喵币）
+     * 每人押金（分；押金死斗 100~5000，组队打卡存 0）
      */
-    private Integer depositPerMember;
+    private long depositPerMember;
 
     /**
      * 挑战天数
@@ -140,17 +140,17 @@ public class Duel implements Serializable {
     /**
      * 当前奖池总额（人数×押金，冗余）
      */
-    private Integer totalPool;
+    private long totalPool;
 
     /**
      * 被移除成员罚没池（结算时按剩余成员天数占比分配）
      */
-    private Integer removedPool;
+    private long removedPool;
 
     /**
      * 每日缺卡分成已发总额（结算池扣减防超发；改判垫付扣回时等额回冲）
      */
-    private Integer dailySharedOut;
+    private long dailySharedOut;
 
     /**
      * 结算是否完成（幂等标记）

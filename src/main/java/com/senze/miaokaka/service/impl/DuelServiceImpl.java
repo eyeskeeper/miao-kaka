@@ -46,6 +46,7 @@ import com.senze.miaokaka.service.DuelService;
 import com.senze.miaokaka.service.DuelSettlementService;
 import com.senze.miaokaka.service.NotificationService;
 import com.senze.miaokaka.service.WalletService;
+import com.senze.miaokaka.utils.MoneyUtil;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -143,7 +144,7 @@ public class DuelServiceImpl extends ServiceImpl<DuelMapper, Duel> implements Du
             // 玩法模式：押金死斗必填押金（100~5000）；组队打卡无押金，落库存 0
             boolean teamMode = request.getMode() != null && request.getMode() == DuelConstant.DUEL_MODE_TEAM;
             ThrowUtils.throwIf(!teamMode && request.getDepositPerMember() == null,
-                    ErrorCode.PARAMS_ERROR, "押金死斗需要设置每人押金（100~5000 喵币）");
+                    ErrorCode.PARAMS_ERROR, "押金死斗需要设置每人押金（100~5000 分，即 ¥1~¥50）");
             d.setMode(teamMode ? DuelConstant.DUEL_MODE_TEAM : DuelConstant.DUEL_MODE_DEPOSIT);
             d.setDepositPerMember(teamMode ? 0 : request.getDepositPerMember());
             d.setTotalDays(request.getTotalDays());
@@ -303,7 +304,7 @@ public class DuelServiceImpl extends ServiceImpl<DuelMapper, Duel> implements Du
                     ErrorCode.OPERATION_ERROR, "该死斗已满员，无法通过申请");
         }
         if (ApproveOutcome.INSUFFICIENT.equals(outcome)) {
-            return "申请人喵币不足，已自动拒绝";
+            return "申请人现金余额不足，已自动拒绝";
         }
         return "已通过，成员入组并扣除押金";
     }
@@ -340,7 +341,7 @@ public class DuelServiceImpl extends ServiceImpl<DuelMapper, Duel> implements Du
      * 单条通过申请（组长单审与一键通过共用）：满员/在册/余额预检 + 事务内扣押金入组。
      *
      * @return ApproveOutcome.SUCCESS / FULL（满员跳过，申请保持待审）/
-     *         INSUFFICIENT（喵币不足，已自动拒绝留痕）
+     *         INSUFFICIENT（现金余额不足，已自动拒绝留痕）
      */
     private String approveOneApplication(Duel duel, DuelJoinRequest joinRequest, String remark) {
         boolean teamMode = isTeamMode(duel);
@@ -359,10 +360,10 @@ public class DuelServiceImpl extends ServiceImpl<DuelMapper, Duel> implements Du
 
         // 余额预检：仅押金死斗需要（组队打卡无押金）；不足则自动拒绝并留痕
         if (!teamMode) {
-            int balance = walletService.getBalance(joinRequest.getUserId());
+            long balance = walletService.getCentsBalance(joinRequest.getUserId());
             if (balance < duel.getDepositPerMember()) {
                 finishRequest(joinRequest, DuelConstant.JOIN_REQUEST_REJECTED,
-                        "喵币不足（需 " + duel.getDepositPerMember() + "），自动拒绝");
+                        "现金余额不足（需 " + MoneyUtil.formatYuan(duel.getDepositPerMember()) + "），自动拒绝");
                 return ApproveOutcome.INSUFFICIENT;
             }
         }
@@ -421,24 +422,24 @@ public class DuelServiceImpl extends ServiceImpl<DuelMapper, Duel> implements Du
             } else if (duel.getStatus() == DuelConstant.DUEL_STATUS_RECRUITING) {
                 // 招募中：语义等同退出，全额退款
                 walletService.refund(targetUserId, member.getDeposit(), duelId, "组长移除（招募中），全额退款");
-                refundDesc = "押金 " + member.getDeposit() + " 喵币已全额退还";
+                refundDesc = "押金 " + MoneyUtil.formatYuan(member.getDeposit()) + " 已全额退还";
             } else {
                 // 进行中：即时结算——退剩余天数份额，缺勤份额入罚没池
                 LocalDate today = LocalDate.now(CheckInConstant.BIZ_ZONE);
                 long elapsed = Math.min(duel.getTotalDays(),
                         java.time.temporal.ChronoUnit.DAYS.between(duel.getStartDate(), today) + 1);
-                int refunded = member.getRefunded() == null ? 0 : member.getRefunded();
-                int removalRefund = Math.max(0, Math.min(
-                        member.getDeposit() * (int) (duel.getTotalDays() - elapsed) / duel.getTotalDays(),
+                long refunded = member.getRefunded();
+                long removalRefund = Math.max(0, Math.min(
+                        member.getDeposit() * (duel.getTotalDays() - elapsed) / duel.getTotalDays(),
                         member.getDeposit() - refunded));
-                int confiscated = member.getDeposit() - refunded - removalRefund;
+                long confiscated = member.getDeposit() - refunded - removalRefund;
                 walletService.refund(targetUserId, removalRefund, duelId,
                         "组长移除，退还剩余 " + (duel.getTotalDays() - elapsed) + " 天份额");
-                duel.setRemovedPool((duel.getRemovedPool() == null ? 0 : duel.getRemovedPool()) + confiscated);
+                duel.setRemovedPool(duel.getRemovedPool() + confiscated);
                 // 罚没额随成员行留痕：小组解散时按额退还本人（正常结算仍按原口径进奖池分配）
-                member.setConfiscated((member.getConfiscated() == null ? 0 : member.getConfiscated()) + confiscated);
+                member.setConfiscated(member.getConfiscated() + confiscated);
                 refundDesc = "已退还剩余 " + (duel.getTotalDays() - elapsed) + " 天份额 "
-                        + removalRefund + " 喵币，缺勤份额暂扣（小组解散时退还）";
+                        + MoneyUtil.formatYuan(removalRefund) + "，缺勤份额暂扣（小组解散时退还）";
             }
             // 被移除通知：与移除同一事务，落库持久（隔天可见）
             User leader = userMapper.selectById(userId);
@@ -492,10 +493,10 @@ public class DuelServiceImpl extends ServiceImpl<DuelMapper, Duel> implements Du
         String refundDesc = "";
         for (DuelMember last : remaining) {
             if (!isTeamMode(duel)) {
-                int refunded = last.getRefunded() == null ? 0 : last.getRefunded();
-                int endRefund = Math.max(0, last.getDeposit() - refunded);
+                long refunded = last.getRefunded();
+                long endRefund = Math.max(0, last.getDeposit() - refunded);
                 walletService.refund(last.getUserId(), endRefund, duelId, "小组仅剩一人自动解散，退还剩余押金");
-                refundDesc = "已退还剩余押金 " + endRefund + " 喵币。你的计划已转为个人计划，猫猫保留。";
+                refundDesc = "已退还剩余押金 " + MoneyUtil.formatYuan(endRefund) + "。你的计划已转为个人计划，猫猫保留。";
                 duel.setTotalPool(Math.max(0, duel.getTotalPool() - last.getDeposit()));
             } else {
                 refundDesc = "你的计划已转为个人计划，猫猫保留。";
@@ -516,8 +517,8 @@ public class DuelServiceImpl extends ServiceImpl<DuelMapper, Duel> implements Du
         duel.setStatus(DuelConstant.DUEL_STATUS_DISBANDED);
         duel.setMemberCount(0);
         updateById(duel);
-        log.info("死斗 {} 进行中仅剩一人自动解散：自动通过待审 {} 条，剩余罚没池 {} 喵币沉没",
-                duelId, approved, duel.getRemovedPool() == null ? 0 : duel.getRemovedPool());
+        log.info("死斗 {} 进行中仅剩一人自动解散：自动通过待审 {} 条，剩余罚没池 {} 分沉没",
+                duelId, approved, duel.getRemovedPool());
     }
 
     /**
@@ -554,29 +555,29 @@ public class DuelServiceImpl extends ServiceImpl<DuelMapper, Duel> implements Du
      * 老数据（无 confiscated 留痕）对应的份额与整数尾差沉没。
      */
     private void refundRemovedPoolOnDissolve(Duel duel) {
-        int pool = duel.getRemovedPool() == null ? 0 : duel.getRemovedPool();
+        long pool = duel.getRemovedPool();
         if (pool <= 0) {
             return;
         }
         List<DuelMember> removed = duelMemberMapper.selectList(new LambdaQueryWrapper<DuelMember>()
                 .eq(DuelMember::getDuelId, duel.getId())
                 .eq(DuelMember::getStatus, DuelConstant.MEMBER_STATUS_REMOVED));
-        int sumConfiscated = removed.stream()
-                .mapToInt(m -> m.getConfiscated() == null ? 0 : m.getConfiscated()).sum();
+        long sumConfiscated = removed.stream()
+                .mapToLong(DuelMember::getConfiscated).sum();
         if (sumConfiscated <= 0) {
             return;
         }
-        int refundedTotal = 0;
+        long refundedTotal = 0;
         for (int i = 0; i < removed.size(); i++) {
             DuelMember m = removed.get(i);
-            int share = m.getConfiscated() == null ? 0 : m.getConfiscated();
+            long share = m.getConfiscated();
             if (share <= 0) {
                 continue;
             }
             // 末位拿剩余额兜底，保证退款总额恰为池子且不超发
-            int refund = i == removed.size() - 1
+            long refund = i == removed.size() - 1
                     ? pool - refundedTotal
-                    : (int) ((long) share * pool / sumConfiscated);
+                    : share * pool / sumConfiscated;
             if (refund > 0) {
                 walletService.refund(m.getUserId(), refund, duel.getId(),
                         "小组解散，退还你被移除时的罚没份额");

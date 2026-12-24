@@ -122,7 +122,7 @@ public class CheckInResultVO implements Serializable {
     /**
      * 喵币期打卡奖励（打完配额后每次打卡的喵币）
      */
-    private Integer coinReward;
+    private long coinReward;
 
     /**
      * 猫口吻鼓励语（AI 生成，超时降级本地语录）

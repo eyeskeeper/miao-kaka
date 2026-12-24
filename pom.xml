@@ -107,12 +107,6 @@
 			<groupId>org.springframework.security</groupId>
 			<artifactId>spring-security-crypto</artifactId>
 		</dependency>
-<!--		存储：阿里云 OSS（app.storage.type=oss 时启用）与服务端图片压缩-->
-		<dependency>
-			<groupId>com.aliyun.oss</groupId>
-			<artifactId>aliyun-sdk-oss</artifactId>
-			<version>3.17.4</version>
-		</dependency>
 		<dependency>
 			<groupId>net.coobird</groupId>
 			<artifactId>thumbnailator</artifactId>
@@ -144,6 +138,20 @@
 		</dependency>
 
 
+		<!-- 支付系统Stripe Java SDK -->
+		<dependency>
+			<groupId>com.stripe</groupId>
+			<artifactId>stripe-java</artifactId>
+			<version>31.2.0</version>
+		</dependency>
+
+		<!-- ailibaba oss存储-->
+		<dependency>
+			<groupId>com.aliyun</groupId>
+			<artifactId>alibabacloud-oss-v2</artifactId>
+			<version>0.6.1</version>
+			<scope>compile</scope>
+		</dependency>
 	</dependencies>
 
 	<build>

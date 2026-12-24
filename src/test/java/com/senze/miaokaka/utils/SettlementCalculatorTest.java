@@ -20,10 +20,10 @@ class SettlementCalculatorTest {
         SettlementResult r = SettlementCalculator.settle(7, List.of(
                 new MemberStake(1L, 100, 7),
                 new MemberStake(2L, 200, 7)));
-        assertEquals(100, r.refunds().get(1L));
-        assertEquals(200, r.refunds().get(2L));
-        assertEquals(0, r.poolShares().getOrDefault(1L, 0));
-        assertEquals(0, r.poolShares().getOrDefault(2L, 0));
+        assertEquals(100L, r.refunds().get(1L));
+        assertEquals(200L, r.refunds().get(2L));
+        assertEquals(0L, r.poolShares().getOrDefault(1L, 0L));
+        assertEquals(0L, r.poolShares().getOrDefault(2L, 0L));
         assertEquals(0, r.sunk());
     }
 
@@ -36,12 +36,12 @@ class SettlementCalculatorTest {
                 new MemberStake(1L, 100, 7),
                 new MemberStake(2L, 100, 6),
                 new MemberStake(3L, 100, 0)));
-        assertEquals(100, r.refunds().get(1L));
-        assertEquals(85, r.refunds().get(2L));
-        assertEquals(0, r.refunds().get(3L));
-        assertEquals(68, r.poolShares().get(1L));
-        assertEquals(46, r.poolShares().get(2L));
-        assertEquals(0, r.poolShares().getOrDefault(3L, 0));
+        assertEquals(100L, r.refunds().get(1L));
+        assertEquals(85L, r.refunds().get(2L));
+        assertEquals(0L, r.refunds().get(3L));
+        assertEquals(68L, r.poolShares().get(1L));
+        assertEquals(46L, r.poolShares().get(2L));
+        assertEquals(0L, r.poolShares().getOrDefault(3L, 0L));
         assertEquals(1, r.sunk());
     }
 
@@ -50,10 +50,10 @@ class SettlementCalculatorTest {
         SettlementResult r = SettlementCalculator.settle(7, List.of(
                 new MemberStake(1L, 100, 0),
                 new MemberStake(2L, 100, 0)));
-        assertEquals(0, r.refunds().get(1L));
-        assertEquals(0, r.refunds().get(2L));
-        assertEquals(0, r.poolShares().getOrDefault(1L, 0));
-        assertEquals(0, r.poolShares().getOrDefault(2L, 0));
+        assertEquals(0L, r.refunds().get(1L));
+        assertEquals(0L, r.refunds().get(2L));
+        assertEquals(0L, r.poolShares().getOrDefault(1L, 0L));
+        assertEquals(0L, r.poolShares().getOrDefault(2L, 0L));
         assertEquals(200, r.sunk());
     }
 
@@ -64,10 +64,10 @@ class SettlementCalculatorTest {
         SettlementResult r = SettlementCalculator.settle(7, List.of(
                 new MemberStake(1L, 100, 4),
                 new MemberStake(2L, 100, 3)));
-        assertEquals(57, r.refunds().get(1L));
-        assertEquals(42, r.refunds().get(2L));
-        assertEquals(58, r.poolShares().get(1L));
-        assertEquals(43, r.poolShares().get(2L));
+        assertEquals(57L, r.refunds().get(1L));
+        assertEquals(42L, r.refunds().get(2L));
+        assertEquals(58L, r.poolShares().get(1L));
+        assertEquals(43L, r.poolShares().get(2L));
         assertEquals(0, r.sunk());
     }
 
@@ -75,7 +75,7 @@ class SettlementCalculatorTest {
     void 防御性_天数越界被钳制() {
         SettlementResult r = SettlementCalculator.settle(7, List.of(
                 new MemberStake(1L, 100, 99)));
-        assertEquals(100, r.refunds().get(1L));
+        assertEquals(100L, r.refunds().get(1L));
         assertEquals(0, r.sunk());
     }
 
@@ -84,8 +84,8 @@ class SettlementCalculatorTest {
         SettlementCalculator.SplitResult r = SettlementCalculator.splitByDays(100, List.of(
                 new MemberStake(1L, 100, 7),
                 new MemberStake(2L, 100, 3)));
-        assertEquals(70, r.shares().get(1L));
-        assertEquals(30, r.shares().get(2L));
+        assertEquals(70L, r.shares().get(1L));
+        assertEquals(30L, r.shares().get(2L));
         assertEquals(0, r.remainder());
     }
 
@@ -94,8 +94,8 @@ class SettlementCalculatorTest {
         SettlementCalculator.SplitResult r = SettlementCalculator.splitByDays(101, List.of(
                 new MemberStake(1L, 100, 7),
                 new MemberStake(2L, 100, 3)));
-        assertEquals(70, r.shares().get(1L));
-        assertEquals(30, r.shares().get(2L));
+        assertEquals(70L, r.shares().get(1L));
+        assertEquals(30L, r.shares().get(2L));
         assertEquals(1, r.remainder());
     }
 

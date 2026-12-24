@@ -56,7 +56,7 @@ public final class PosterRenderer {
      * @param qrContent 二维码内容（免登录落地 URL）
      */
     public static byte[] renderDuelInvite(String qrContent, String duelName, String leaderName,
-                                          String inviterName, int deposit, int totalDays, int memberCount)
+                                          String inviterName, long deposit, int totalDays, int memberCount)
             throws IOException {
         QrConfig qrConfig = new QrConfig(QR_SIZE, QR_SIZE);
         qrConfig.setMargin(1);
@@ -84,7 +84,7 @@ public final class PosterRenderer {
         g.setColor(INFO_COLOR);
         int y = 232;
         y = drawLine(g, "组　长：" + truncate(g, INFO_FONT, leaderName, WIDTH - 300), y);
-        y = drawLine(g, "押　金：" + deposit + " 喵币", y);
+        y = drawLine(g, "押　金：" + MoneyUtil.formatYuan(deposit), y);
         y = drawLine(g, "周　期：" + totalDays + " 天", y);
         y = drawLine(g, "已加入：" + memberCount + " 人", y);
 

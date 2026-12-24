@@ -31,16 +31,16 @@ import com.senze.miaokaka.service.CacheService;
 import com.senze.miaokaka.service.DuelBattleService;
 import com.senze.miaokaka.service.DuelSettlementService;
 import com.senze.miaokaka.service.EvidenceAiPreCheckService;
+import com.senze.miaokaka.service.EvidenceImageUrlService;
 import com.senze.miaokaka.service.NotificationService;
-import com.senze.miaokaka.service.StorageService;
 import com.senze.miaokaka.service.StoredImage;
+import com.senze.miaokaka.utils.MoneyUtil;
 import com.senze.miaokaka.utils.PeerReviewAssigner;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.springframework.web.multipart.MultipartFile;
 
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
@@ -76,8 +76,6 @@ public class DuelBattleServiceImpl extends ServiceImpl<DuelMemberMapper, DuelMem
 
     private final UserMapper userMapper;
 
-    private final StorageService storageService;
-
     private final CheckInRecordService checkInRecordService;
 
     private final TransactionTemplate transactionTemplate;
@@ -88,12 +86,14 @@ public class DuelBattleServiceImpl extends ServiceImpl<DuelMemberMapper, DuelMem
 
     private final EvidenceAiPreCheckService evidenceAiPreCheckService;
 
+    private final EvidenceImageUrlService evidenceImageUrlService;
+
     private final DuelSettlementService duelSettlementService;
 
     // region 打卡
 
     @Override
-    public CheckInResultVO checkIn(Long userId, Long duelId, MultipartFile image, String remark) {
+    public CheckInResultVO checkIn(Long userId, Long duelId, String imageKey, String previewKey, String remark) {
         Duel duel = duelMapper.selectById(duelId);
         ThrowUtils.throwIf(duel == null, ErrorCode.NOT_FOUND_ERROR, "死斗不存在");
         ThrowUtils.throwIf(duel.getStatus() != DuelConstant.DUEL_STATUS_RUNNING,
@@ -105,12 +105,12 @@ public class DuelBattleServiceImpl extends ServiceImpl<DuelMemberMapper, DuelMem
         LocalDate today = LocalDate.now(CheckInConstant.BIZ_ZONE);
         ThrowUtils.throwIf(today.isBefore(duel.getStartDate()) || today.isAfter(duel.getEndDate()),
                 ErrorCode.OPERATION_ERROR, "今日不在挑战期内");
+        // 凭证已先行经 /upload/image 入桶：这里只收 key（原图与预览图成对返回）
+        ThrowUtils.throwIf(StrUtil.isBlank(imageKey), ErrorCode.PARAMS_ERROR, "缺少打卡凭证图片");
 
-        // 存凭证（原图+服务端压缩预览图，校验格式/大小）
-        StoredImage stored = storageService.storeImage(image);
         boolean peerMode = isPeerMode(duel);
         // lambda 内带回昨日分成（0=无资格/无池）
-        int[] yesterdayShare = {0};
+        long[] yesterdayShare = {0};
 
         // 打卡记录（待审核态，唯一键防重复）+ 凭证 + 当日奖励即发，同事务：
         // 打卡立刻拿当日份额，审核驳回再追回（用户体验优先的激励时序）
@@ -132,8 +132,8 @@ public class DuelBattleServiceImpl extends ServiceImpl<DuelMemberMapper, DuelMem
             evidence.setRecordId(r.getRecordId());
             evidence.setDuelId(duelId);
             evidence.setUserId(userId);
-            evidence.setImagePath(stored.url());
-            evidence.setImagePreviewPath(stored.previewUrl());
+            evidence.setImagePath(imageKey);
+            evidence.setImagePreviewPath(StrUtil.blankToDefault(previewKey, imageKey));
             evidence.setReviewStatus(DuelConstant.REVIEW_STATUS_PENDING);
             evidence.setIsSelfReview(0);
             // 组内互审：按提交日错位环算定派单审核员（组长同样被派单；进行中局恒 ≥2 人）
@@ -151,7 +151,7 @@ public class DuelBattleServiceImpl extends ServiceImpl<DuelMemberMapper, DuelMem
 
         // AI 预审：局开关开启才消费上传缓存（无则此刻补审）；关闭时不产生任何建议
         if (duel.getAiReview() != null && duel.getAiReview() == 1) {
-            applyAiSuggestion(record.getRecordId(), stored.url());
+            applyAiSuggestion(record.getRecordId(), imageKey);
         }
 
         CheckInEvidence evidence = getEvidenceByRecord(record.getRecordId());
@@ -172,16 +172,16 @@ public class DuelBattleServiceImpl extends ServiceImpl<DuelMemberMapper, DuelMem
                     "AI 预审通过：" + StrUtil.blankToDefault(evidence.getAiReason(), "无"));
             if (settled != null) {
                 if (yesterdayShare[0] > 0) {
-                    settled.setCoinReward((settled.getCoinReward() == null ? 0 : settled.getCoinReward()) + yesterdayShare[0]);
+                    settled.setCoinReward(settled.getCoinReward() + yesterdayShare[0]);
                     settled.setEventDesc(StrUtil.blankToDefault(settled.getEventDesc(), "")
-                            + " 昨日缺卡分成 +" + yesterdayShare[0] + " 喵币。");
+                            + " 昨日缺卡分成 +" + MoneyUtil.formatYuan(yesterdayShare[0]) + "。");
                 }
                 return settled;
             }
         }
 
         CheckInResultVO vo = pendingResult(record);
-        String shareNote = yesterdayShare[0] > 0 ? " 昨日缺卡分成 +" + yesterdayShare[0] + " 喵币已到账。" : "";
+        String shareNote = yesterdayShare[0] > 0 ? " 昨日缺卡分成 +" + MoneyUtil.formatYuan(yesterdayShare[0]) + " 已到账。" : "";
         if (yesterdayShare[0] > 0) {
             vo.setCoinReward(yesterdayShare[0]);
         }
@@ -244,8 +244,8 @@ public class DuelBattleServiceImpl extends ServiceImpl<DuelMemberMapper, DuelMem
             }
             vo.setAssigneeName(e.getAssigneeId() == null ? null
                     : assigneeNames.get(e.getAssigneeId()));
-            vo.setImageUrl(e.getImagePath());
-            vo.setPreviewUrl(e.getImagePreviewPath());
+            vo.setImageUrl(evidenceImageUrlService.sign(e.getImagePath()));
+            vo.setPreviewUrl(evidenceImageUrlService.sign(e.getImagePreviewPath()));
             vo.setAiSuggestion(e.getAiSuggestion());
             vo.setAiReason(e.getAiReason());
             CheckInRecord record = records.get(e.getRecordId());

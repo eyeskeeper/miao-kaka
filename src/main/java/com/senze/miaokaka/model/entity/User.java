@@ -87,9 +87,14 @@ public class User implements Serializable {
     private Integer driedFish;
 
     /**
-     * 喵币余额（押金货币，注册赠送1000）
+     * 喵币余额（商城货币，注册赠送1000；来源：打卡奖励/充值 1:1 兑换）
      */
-    private Integer miaoCoins;
+    private long miaoCoins;
+
+    /**
+     * 现金余额（分）：Stripe 充值入账，死斗押金与奖励结算用（不可回兑）
+     */
+    private long balanceCents;
 
     /**
      * 拍一拍模板文案（空则用系统默认）

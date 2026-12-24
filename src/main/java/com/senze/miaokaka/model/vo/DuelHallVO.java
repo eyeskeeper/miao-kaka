@@ -33,7 +33,7 @@ public class DuelHallVO implements Serializable {
      */
     private Integer joinMode;
 
-    private Integer depositPerMember;
+    private Long depositPerMember;
 
     private Integer totalDays;
 

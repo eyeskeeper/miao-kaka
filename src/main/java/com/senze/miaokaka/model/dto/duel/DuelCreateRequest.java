@@ -40,10 +40,10 @@ public class DuelCreateRequest implements Serializable {
     private Integer mode = 0;
 
     /**
-     * 每人押金（喵币）：押金死斗 100~5000 必填；组队打卡无押金不传（落库存 0）
+     * 每人押金（分，即 ¥1~¥50）：押金死斗 100~5000 必填；组队打卡无押金不传（落库存 0）
      */
-    @Min(value = 100, message = "押金最低 100 喵币")
-    @Max(value = 5000, message = "押金最高 5000 喵币")
+    @Min(value = 100, message = "押金最低 100 分（¥1）")
+    @Max(value = 5000, message = "押金最高 5000 分（¥50）")
     private Integer depositPerMember;
 
     /**

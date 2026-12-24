@@ -41,19 +41,19 @@ public class DuelMember implements Serializable {
     private Long planId;
 
     /**
-     * 本人押金（喵币快照）
+     * 本人押金（分，入局时快照）
      */
-    private Integer deposit;
+    private long deposit;
 
     /**
      * 累计已退金额（每日退还+移除退款）
      */
-    private Integer refunded;
+    private long refunded;
 
     /**
      * 被移除时累计罚没额（解散时按额退还本人，退不完沉没）
      */
-    private Integer confiscated;
+    private long confiscated;
 
     /**
      * 已确认打卡天数（结算时重算）

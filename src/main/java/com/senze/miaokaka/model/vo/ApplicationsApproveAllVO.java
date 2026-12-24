@@ -18,7 +18,7 @@ public class ApplicationsApproveAllVO implements Serializable {
     private Integer approved = 0;
 
     /**
-     * 自动拒绝数（申请人喵币不足，已留痕）
+     * 自动拒绝数（申请人现金余额不足，已留痕）
      */
     private Integer rejected = 0;
 

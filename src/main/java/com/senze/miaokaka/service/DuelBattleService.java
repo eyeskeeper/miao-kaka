@@ -5,7 +5,6 @@ import com.senze.miaokaka.model.entity.Duel;
 import com.senze.miaokaka.model.vo.CheckInResultVO;
 import com.senze.miaokaka.model.vo.ReviewHistoryVO;
 import com.senze.miaokaka.model.vo.ReviewItemVO;
-import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
 
@@ -17,9 +16,9 @@ import java.util.List;
 public interface DuelBattleService {
 
     /**
-     * 死斗打卡：上传照片凭证，记录进入待审核状态（组内互审局按错位环算定派单审核员）
+     * 死斗打卡：提交凭证 key（已先行经 /upload/image 入桶），记录进入待审核状态（组内互审局按错位环算定派单审核员）
      */
-    CheckInResultVO checkIn(Long userId, Long duelId, MultipartFile image, String remark);
+    CheckInResultVO checkIn(Long userId, Long duelId, String imageKey, String previewKey, String remark);
 
     /**
      * 待审核凭证列表：组长审核局仅组长；组内互审局 mine=派给我的（所有成员），all=全队（仅组长、只读）

@@ -23,7 +23,7 @@ public class InviteInfoVO implements Serializable {
      */
     private Integer joinMode;
 
-    private Integer depositPerMember;
+    private long depositPerMember;
 
     private Integer totalDays;
 

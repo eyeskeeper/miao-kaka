@@ -73,18 +73,12 @@ public interface DuelConstant {
 
     // endregion
 
-    // region 喵币流水类型
+    // region 喵币流水类型（喵币账本只记商城货币；死斗现金（分）流水在 billing_record）
 
     int COIN_TX_REGISTER_GIFT = 0;
-    int COIN_TX_DEPOSIT = 1;
-    int COIN_TX_REFUND = 2;
-    int COIN_TX_POOL_SHARE = 3;
     int COIN_TX_ADMIN_ADJUST = 4;
-    int COIN_TX_DAILY_REFUND = 5;
-    int COIN_TX_DAILY_CLAWBACK = 6;
     int COIN_TX_CHECKIN = 7;
-    int COIN_TX_DAILY_SHARE = 8;
-    int COIN_TX_MISJUDGE_CLAWBACK = 9;
+    int COIN_TX_EXCHANGE = 10;
 
     // endregion
 
@@ -119,7 +113,13 @@ public interface DuelConstant {
 
     // region 玩法参数
 
+    /**
+     * 每人押金下限（分，= ¥1）
+     */
     int DEPOSIT_MIN = 100;
+    /**
+     * 每人押金上限（分，= ¥50）
+     */
     int DEPOSIT_MAX = 5000;
     int TOTAL_DAYS_MIN = 3;
     int TOTAL_DAYS_MAX = 365;

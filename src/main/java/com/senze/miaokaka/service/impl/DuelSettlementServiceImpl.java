@@ -18,6 +18,7 @@ import com.senze.miaokaka.service.DuelAppealService;
 import com.senze.miaokaka.service.DuelSettlementService;
 import com.senze.miaokaka.service.NotificationService;
 import com.senze.miaokaka.service.WalletService;
+import com.senze.miaokaka.utils.MoneyUtil;
 import com.senze.miaokaka.utils.SettlementCalculator;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -90,30 +91,30 @@ public class DuelSettlementServiceImpl extends ServiceImpl<DuelMapper, Duel>
 
     @Override
     public void dailyRefund(Duel duel, DuelMember member) {
-        int daily = member.getDeposit() / duel.getTotalDays();
+        long daily = member.getDeposit() / duel.getTotalDays();
         if (daily <= 0) {
             return;
         }
         walletService.dailyRefund(member.getUserId(), daily, duel.getId());
-        member.setRefunded((member.getRefunded() == null ? 0 : member.getRefunded()) + daily);
+        member.setRefunded(member.getRefunded() + daily);
         duelMemberMapper.updateById(member);
     }
 
     @Override
     public void clawbackDaily(Duel duel, DuelMember member) {
-        int daily = member.getDeposit() / duel.getTotalDays();
-        int refunded = member.getRefunded() == null ? 0 : member.getRefunded();
+        long daily = member.getDeposit() / duel.getTotalDays();
+        long refunded = member.getRefunded();
         if (daily <= 0 || refunded <= 0) {
             return;
         }
-        int clawback = Math.min(daily, refunded);
+        long clawback = Math.min(daily, refunded);
         walletService.clawbackDaily(member.getUserId(), clawback, duel.getId());
         member.setRefunded(refunded - clawback);
         duelMemberMapper.updateById(member);
     }
 
     @Override
-    public int shareYesterdayPool(Duel duel, DuelMember member) {
+    public long shareYesterdayPool(Duel duel, DuelMember member) {
         LocalDate yesterday = LocalDate.now(CheckInConstant.BIZ_ZONE).minusDays(1);
         // 第一天（及之前）没有昨日池
         if (yesterday.isBefore(duel.getStartDate())) {
@@ -130,20 +131,20 @@ public class DuelSettlementServiceImpl extends ServiceImpl<DuelMapper, Duel>
             return 0;
         }
         // 昨日缺卡者：在册 − 有效打卡；池=各缺卡者当日份额之和
-        int pool = actives.stream()
+        long pool = actives.stream()
                 .filter(m -> !validYesterdayUserIds.contains(m.getUserId()))
-                .mapToInt(m -> m.getDeposit() / duel.getTotalDays())
+                .mapToLong(m -> m.getDeposit() / duel.getTotalDays())
                 .sum();
         if (pool <= 0) {
             return 0;
         }
-        int share = pool / validYesterdayUserIds.size();
+        long share = pool / validYesterdayUserIds.size();
         if (share <= 0) {
             return 0;
         }
         int absentees = actives.size() - validYesterdayUserIds.size();
         walletService.dailyShare(member.getUserId(), share, duel.getId(),
-                "昨日 " + absentees + " 人缺卡，均分 " + share + " 喵币");
+                "昨日 " + absentees + " 人缺卡，均分 " + MoneyUtil.formatYuan(share));
         // 已发总额记账：每次领取只累计本人实发额（原子自增，防结算超发）；
         // 同时逐出聚合缓存（agg 缓存了 duel 行）
         baseMapper.update(null, new com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper<Duel>()
@@ -227,16 +228,16 @@ public class DuelSettlementServiceImpl extends ServiceImpl<DuelMapper, Duel>
 
         // 新口径：end_refund = floor(押金×D/T) − 已退（补齐舍入尾差）；
         // 罚没 = 押金 − 已退 − end_refund；奖池 = Σ罚没 + 被移除成员罚没池
-        int confiscatedSum = 0;
+        long confiscatedSum = 0;
         List<SettlementCalculator.MemberStake> stakes = new java.util.ArrayList<>(members.size());
         for (DuelMember member : members) {
             int days = countConfirmedDays(member, duel);
-            int refunded = member.getRefunded() == null ? 0 : member.getRefunded();
+            long refunded = member.getRefunded();
             member.setCheckinDays(days);
             duelMemberMapper.updateById(member);
-            int endRefund = Math.max(0,
+            long endRefund = Math.max(0,
                     member.getDeposit() * days / duel.getTotalDays() - refunded);
-            int confiscated = Math.max(0,
+            long confiscated = Math.max(0,
                     member.getDeposit() - refunded - endRefund);
             confiscatedSum += confiscated;
             walletService.refund(member.getUserId(), endRefund, duelId,
@@ -245,10 +246,10 @@ public class DuelSettlementServiceImpl extends ServiceImpl<DuelMapper, Duel>
         }
 
         // 最后一天缺卡池：无"次日打卡"发放通道，结算时均分给最后一天打卡者并入账+通知
-        int lastDayShared = shareLastDayPool(duel, members);
+        long lastDayShared = shareLastDayPool(duel, members);
 
-        int totalPool = confiscatedSum + (duel.getRemovedPool() == null ? 0 : duel.getRemovedPool())
-                - (duel.getDailySharedOut() == null ? 0 : duel.getDailySharedOut()) - lastDayShared;
+        long totalPool = confiscatedSum + duel.getRemovedPool()
+                - duel.getDailySharedOut() - lastDayShared;
         if (totalPool < 0) {
             // 防线：理论上改判垫付扣回已闭环账目；负值说明有异常路径，截断并告警供人工对账
             log.warn("死斗 {} 结算池为负（{}），按 0 截断，请人工对账", duelId, totalPool);
@@ -257,11 +258,11 @@ public class DuelSettlementServiceImpl extends ServiceImpl<DuelMapper, Duel>
         SettlementCalculator.SplitResult split =
                 SettlementCalculator.splitByDays(totalPool, stakes);
         for (SettlementCalculator.MemberStake stake : stakes) {
-            int share = split.shares().getOrDefault(stake.userId(), 0);
+            long share = split.shares().getOrDefault(stake.userId(), 0L);
             walletService.awardPoolShare(stake.userId(), share, duelId);
         }
         if (split.remainder() > 0) {
-            log.info("死斗 {} 结算完成，沉没 {} 喵币（无人可分）", duelId, split.remainder());
+            log.info("死斗 {} 结算完成，沉没 {} 分（无人可分）", duelId, split.remainder());
         }
         memberSettled(members);
         return true;
@@ -273,7 +274,7 @@ public class DuelSettlementServiceImpl extends ServiceImpl<DuelMapper, Duel>
      * 均分给最后一天有效打卡者，入账+站内通知（无次日打卡通道，通知即凭证）。
      * 返回实发总额（从总结算池扣减防超发）。
      */
-    private int shareLastDayPool(Duel duel, List<DuelMember> members) {
+    private long shareLastDayPool(Duel duel, List<DuelMember> members) {
         // 押金局才有池（组队局 deposit=0 池恒 0）
         if (members.stream().noneMatch(m -> m.getDeposit() / duel.getTotalDays() > 0)) {
             return 0;
@@ -287,27 +288,27 @@ public class DuelSettlementServiceImpl extends ServiceImpl<DuelMapper, Duel>
         if (absentees == 0) {
             return 0;
         }
-        int pool = members.stream()
+        long pool = members.stream()
                 .filter(m -> !validLastDay.contains(m.getUserId()))
-                .mapToInt(m -> m.getDeposit() / duel.getTotalDays())
+                .mapToLong(m -> m.getDeposit() / duel.getTotalDays())
                 .sum();
-        int share = pool / validLastDay.size();
+        long share = pool / validLastDay.size();
         if (share <= 0) {
             return 0;
         }
         for (DuelMember m : members) {
             if (validLastDay.contains(m.getUserId())) {
                 walletService.dailyShare(m.getUserId(), share, duel.getId(),
-                        "最后一天 " + absentees + " 人缺卡，均分 " + share + " 喵币");
+                        "最后一天 " + absentees + " 人缺卡，均分 " + MoneyUtil.formatYuan(share));
                 notificationService.notify(m.getUserId(), NotificationConstant.TYPE_LASTDAY_SHARE,
                         "最后一天缺卡分成",
                         "「" + duel.getDuelName() + "」最后一天有 " + absentees
-                                + " 人缺卡，你分得 " + share + " 喵币，已入账。",
+                                + " 人缺卡，你分得 " + MoneyUtil.formatYuan(share) + "，已入账。",
                         duel.getId());
             }
         }
-        int sharedTotal = share * validLastDay.size();
-        log.info("死斗 {} 最后一天缺卡池：{} 喵币，实发 {}（{} 人均分）",
+        long sharedTotal = share * validLastDay.size();
+        log.info("死斗 {} 最后一天缺卡池：{} 分，实发 {}（{} 人均分）",
                 duel.getId(), pool, sharedTotal, validLastDay.size());
         return sharedTotal;
     }

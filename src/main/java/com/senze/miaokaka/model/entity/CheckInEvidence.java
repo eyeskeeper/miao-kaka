@@ -41,12 +41,12 @@ public class CheckInEvidence implements Serializable {
     private Long userId;
 
     /**
-     * 凭证图片存储路径（相对）
+     * 凭证原图 OSS key（展示时由后端校验权限后签发短时效 URL）
      */
     private String imagePath;
 
     /**
-     * 预览图路径（服务端压缩小图，历史数据为空则回退原图）
+     * 预览图 OSS key（服务端压缩小图；为空回退原图 key；历史数据可能存完整 URL）
      */
     private String imagePreviewPath;
 

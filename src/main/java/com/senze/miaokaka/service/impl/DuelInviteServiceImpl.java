@@ -7,6 +7,8 @@ import com.senze.miaokaka.common.ErrorCode;
 import com.senze.miaokaka.constant.DuelConstant;
 import com.senze.miaokaka.exception.BusinessException;
 import com.senze.miaokaka.exception.ThrowUtils;
+import com.senze.miaokaka.manager.OosManager;
+import com.senze.miaokaka.manager.StoreScene;
 import com.senze.miaokaka.mapper.DuelInviteMapper;
 import com.senze.miaokaka.mapper.DuelMapper;
 import com.senze.miaokaka.mapper.DuelMemberMapper;
@@ -20,7 +22,6 @@ import com.senze.miaokaka.model.vo.InviteUseResultVO;
 import com.senze.miaokaka.model.vo.InviteVO;
 import com.senze.miaokaka.service.DuelInviteService;
 import com.senze.miaokaka.service.DuelService;
-import com.senze.miaokaka.service.StorageService;
 import com.senze.miaokaka.utils.PosterRenderer;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -61,7 +62,7 @@ public class DuelInviteServiceImpl extends ServiceImpl<DuelInviteMapper, DuelInv
 
     private final DuelService duelService;
 
-    private final StorageService storageService;
+    private final OosManager oosManager;
 
     @Value("${app.invite.base-url:http://localhost:18089}")
     private String inviteBaseUrl;
@@ -207,7 +208,8 @@ public class DuelInviteServiceImpl extends ServiceImpl<DuelInviteMapper, DuelInv
                     duel.getDepositPerMember(),
                     duel.getTotalDays(),
                     duel.getMemberCount());
-            return storageService.storeImage(png, "png");
+            // 公有桶直链：POST 场景 publicBucket=false，poster_url 落库即完整可访问 URL
+            return oosManager.publicUrl(oosManager.putObject(StoreScene.POST, png, "image/png"));
         } catch (Exception e) {
             log.error("邀请海报渲染失败：duel={}, code={}", duel.getId(), code, e);
             throw new BusinessException(ErrorCode.SYSTEM_ERROR, "海报生成失败，请重试");

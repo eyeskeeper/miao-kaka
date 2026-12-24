@@ -36,7 +36,7 @@ public class DuelAggData implements Serializable {
 
         private boolean leader;
 
-        private int deposit;
+        private long deposit;
 
         /**
          * 已确认打卡天数（按缓存时刻计算）

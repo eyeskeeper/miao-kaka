@@ -38,12 +38,12 @@ public class CoinTransaction implements Serializable {
     /**
      * 变动数额（正收入/负支出）
      */
-    private Integer amount;
+    private long amount;
 
     /**
      * 变动后余额
      */
-    private Integer balanceAfter;
+    private long balanceAfter;
 
     /**
      * 关联业务id（死斗id）

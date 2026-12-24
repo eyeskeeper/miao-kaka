@@ -33,8 +33,10 @@ import com.senze.miaokaka.model.vo.ReportAdminVO;
 import com.senze.miaokaka.service.CacheService;
 import com.senze.miaokaka.service.CheckInRecordService;
 import com.senze.miaokaka.service.DuelAppealService;
+import com.senze.miaokaka.service.EvidenceImageUrlService;
 import com.senze.miaokaka.service.NotificationService;
 import com.senze.miaokaka.service.WalletService;
+import com.senze.miaokaka.utils.MoneyUtil;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DuplicateKeyException;
@@ -87,6 +89,8 @@ public class DuelAppealServiceImpl implements DuelAppealService {
     private final WalletService walletService;
 
     private final NotificationService notificationService;
+
+    private final EvidenceImageUrlService evidenceImageUrlService;
 
     private final TransactionTemplate transactionTemplate;
 
@@ -168,8 +172,8 @@ public class DuelAppealServiceImpl implements DuelAppealService {
                 vo.setUserName(submitter.getUserName());
                 vo.setUserAvatar(submitter.getUserAvatar());
             }
-            vo.setImageUrl(evidence.getImagePath());
-            vo.setPreviewUrl(evidence.getImagePreviewPath());
+            vo.setImageUrl(evidenceImageUrlService.sign(evidence.getImagePath()));
+            vo.setPreviewUrl(evidenceImageUrlService.sign(evidence.getImagePreviewPath()));
             vo.setRejectRemark(evidence.getReviewRemark());
             vo.setAppealReason(a.getReason());
             vo.setDeadline(new Date(a.getCreateTime().getTime() + APPEAL_WINDOW_HOURS * 3600 * 1000));
@@ -449,7 +453,7 @@ public class DuelAppealServiceImpl implements DuelAppealService {
                     .eq(DuelMember::getDuelId, duel.getId())
                     .eq(DuelMember::getUserId, record.getUserId()));
             ThrowUtils.throwIf(member == null, ErrorCode.NOT_FOUND_ERROR, "成员已离局，无法改判");
-            int daily = member.getDeposit() / duel.getTotalDays();
+            long daily = member.getDeposit() / duel.getTotalDays();
             if (daily > 0) {
                 // 份额已被每日缺卡池分走（当日驳回 && 次日该局有打卡触发发放）→ 从组长钱包扣回垫付，
                 // 组长对审核质量负总责（自审误判/仲裁失职/不作为全路径一致）；未进池的不扣（结算公式自然回收）
@@ -463,11 +467,11 @@ public class DuelAppealServiceImpl implements DuelAppealService {
                             "误判垫付扣回",
                             "「" + duel.getDuelName() + "」" + record.getCheckInDate()
                                     + " 被驳回凭证改判通过，该份额已随每日缺卡分成发出，" + daily
-                                    + " 喵币已从你的钱包扣回垫付。",
+                                    + MoneyUtil.formatYuan(daily) + " 已从你的现金钱包扣回垫付。",
                             duel.getId());
                 }
                 walletService.refund(record.getUserId(), daily, duel.getId(), "改判通过，补回当日份额");
-                member.setRefunded((member.getRefunded() == null ? 0 : member.getRefunded()) + daily);
+                member.setRefunded(member.getRefunded() + daily);
                 duelMemberMapper.updateById(member);
             }
         }
@@ -559,8 +563,8 @@ public class DuelAppealServiceImpl implements DuelAppealService {
         vo.setSubmitterName(submitter == null ? "" : submitter.getUserName());
         User reviewer = evidence.getReviewerId() == null ? null : users.get(evidence.getReviewerId());
         vo.setReviewerName(reviewer == null ? "" : reviewer.getUserName());
-        vo.setImageUrl(evidence.getImagePath());
-        vo.setPreviewUrl(evidence.getImagePreviewPath());
+        vo.setImageUrl(evidenceImageUrlService.sign(evidence.getImagePath()));
+        vo.setPreviewUrl(evidenceImageUrlService.sign(evidence.getImagePreviewPath()));
         vo.setRejectRemark(evidence.getReviewRemark());
         if (record != null) {
             vo.setCheckInDate(record.getCheckInDate());

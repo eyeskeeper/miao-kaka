@@ -17,7 +17,8 @@ create table if not exists user
     user_role      varchar(256) default 'user'            not null comment '用户角色：user/admin/ban',
     current_streak int          default 0                 comment '全勤连击天数（当天全部进行中计划都完成才累计）',
     total_points   int          default 0                 comment '当前可用积分余额',
-    miao_coins     int          default 1000              comment '喵币余额（押金货币，注册赠送1000）',
+    miao_coins     bigint       default 1000             not null comment '喵币余额（商城货币，注册赠送1000；来源：打卡奖励/充值 1:1 兑换）',
+    balance_cents  bigint       default 0                not null comment '现金余额（分）：Stripe 充值入账，死斗押金与奖励结算用（不可回兑）',
     nudge_text     varchar(20)                            default null comment '拍一拍模板文案（空则用系统默认）',
     create_time    datetime     default current_timestamp not null comment '创建时间',
     update_time    datetime     default current_timestamp not null on update current_timestamp comment '更新时间',
@@ -103,9 +104,9 @@ create table `coin_transaction`
 (
     id            bigint auto_increment comment '流水id' primary key,
     user_id       bigint                             not null comment '用户id',
-    type          tinyint                            not null comment '类型 (0:注册赠送, 1:押金支出, 2:退还, 3:奖池分得, 4:管理员调整)',
-    amount        int                                not null comment '变动数额（正收入/负支出）',
-    balance_after int                                not null comment '变动后余额',
+    type          tinyint                            not null comment '类型 (0:注册赠送, 4:管理员调整, 7:打卡奖励, 10:现金余额兑换)',
+    amount        bigint                             not null comment '变动数额（正收入/负支出）',
+    balance_after bigint                             not null comment '变动后余额',
     biz_id        bigint                             default null comment '关联业务id（死斗id）',
     remark        varchar(255)                       default null comment '备注',
     create_time   datetime default current_timestamp not null comment '创建时间',
@@ -124,15 +125,15 @@ create table `duel`
     leader_id           bigint       not null comment '组长id（创建者）',
     join_mode           tinyint               default 0 not null comment '加入模式 (0:自由加入, 1:审批加入)',
     hidden              tinyint               default 0 not null comment '是否隐藏 (0:公开, 1:隐藏；隐藏局不在招募大厅出现，仅可通过组号/邀请海报发现)',
-    deposit_per_member  int          not null comment '每人押金（喵币，押金死斗 100~5000；组队打卡存 0）',
+    deposit_per_member  bigint       not null comment '每人押金（分，押金死斗 100~5000 即 ¥1~¥50；组队打卡存 0）',
     total_days          int          not null comment '挑战天数（3~365）',
     start_date          date         not null comment '开始日期（北京时间，最早为明天）',
     end_date            date         not null comment '结束日期 = 开始日期 + total_days - 1',
     status              tinyint               default 0 not null comment '状态 (0:招募中, 1:进行中, 2:已结算, 3:已解散)',
     member_count        int                   default 1 not null comment '当前人数（冗余）',
     max_members         int                   default 50 not null comment '人数上限（2~50，创建时组长确定；存量局默认 50）',
-    total_pool          int                   default 0 not null comment '当前奖池总额（人数×押金，冗余）',
-    removed_pool        int                   default 0 not null comment '被移除成员罚没池（结算时按剩余成员天数占比分配）',
+    total_pool          bigint                default 0 not null comment '当前奖池总额（人数×押金，冗余）',
+    removed_pool        bigint                default 0 not null comment '被移除成员罚没池（结算时按剩余成员天数占比分配）',
     settled             tinyint               default 0 not null comment '结算是否完成（幂等标记）',
     create_time         datetime     default current_timestamp not null comment '创建时间',
     update_time         datetime     default current_timestamp not null on update current_timestamp comment '更新时间',
@@ -149,8 +150,8 @@ create table `duel_member`
     duel_id       bigint                             not null comment '死斗id',
     user_id       bigint                             not null comment '用户id',
     plan_id       bigint                             not null comment '影子计划id（复用打卡引擎）',
-    deposit       int                                not null comment '本人押金（喵币快照）',
-    refunded      int                                default 0 not null comment '累计已退金额（每日退还+移除退款）',
+    deposit       bigint                             not null comment '本人押金（分，入局时快照）',
+    refunded      bigint                             default 0 not null comment '累计已退金额（每日退还+移除退款）',
     checkin_days  int                                default 0 not null comment '已确认打卡天数（结算时重算）',
     status        tinyint                            default 0 not null comment '状态 (0:已加入, 1:进行中, 2:已结算, 3:已退出, 4:已移除)',
     join_time     datetime default current_timestamp not null comment '加入时间',
@@ -407,8 +408,59 @@ create table `duel_report`
 ) comment='死斗举报表（组长局驳回直报；互审局上诉维持后可报；每人每局限一次）' collate = utf8mb4_unicode_ci;
 
 -- 审核运营补强（2026-11-09 增补二：派单通知/解散转个人/罚没退还/误判标记与计数）
-alter table `duel_member` add column `confiscated` int not null default 0 comment '被移除时累计罚没额（解散时按额退还本人，退不完沉没）' after `refunded`;
+alter table `duel_member` add column `confiscated` bigint not null default 0 comment '被移除时累计罚没额（解散时按额退还本人，退不完沉没）' after `refunded`;
 alter table `check_in_evidence` add column `overturned` tinyint not null default 0 comment '是否已被上诉/举报改判（误判计数=同局该原审核人 overturned 凭证数）' after `assignee_id`;
 
 -- 死斗每日缺卡分成（2026-11-10 增补：次日打卡即领昨日缺卡池均分；审核SLA当日化；改判组长扣回；最后一天池结算时发放）
-alter table `duel` add column `daily_shared_out` int not null default 0 comment '每日缺卡分成已发总额（结算池扣减防超发；改判扣回时等额回冲）' after `removed_pool`;
+alter table `duel` add column `daily_shared_out` bigint not null default 0 comment '每日缺卡分成已发总额（结算池扣减防超发；改判扣回时等额回冲）' after `removed_pool`;
+
+-- 双币制账本（2026-12-16 增补：balance_cents 现金余额走 Stripe 充值；billing_record 为分账本）
+-- 充值记录表
+create table if not exists `recharge_record`
+(
+    id             bigint       not null comment '记录id' primary key,
+    user_id        bigint                                not null comment '用户id',
+    amount         bigint                                not null comment '充值金额（分）',
+    payment_method varchar(32)                            not null comment '支付方式：stripe/alipay/wechat',
+    payment_id     varchar(256)                           default null comment '第三方支付ID',
+    status         varchar(32)  default 'pending'         not null comment '状态：pending/success/failed/refunded',
+    description    varchar(255)                           default null comment '充值说明',
+    create_time    datetime     default current_timestamp not null comment '创建时间',
+    update_time    datetime     default current_timestamp not null on update current_timestamp comment '更新时间',
+    index idx_user (user_id),
+    index idx_payment_id (payment_id)
+) comment '充值记录表' collate = utf8mb4_unicode_ci;
+
+-- 消费账单表（balance_cents 余额只随账单变动，balance_after 可重放对账）
+create table if not exists `billing_record`
+(
+    id             bigint       not null comment '账单id' primary key,
+    user_id        bigint                                not null comment '用户id',
+    request_log_id bigint                                default null comment '关联的请求日志ID',
+    biz_id         bigint                                default null comment '关联业务id（死斗id；充值/兑换为空）',
+    amount         bigint                                not null comment '消费金额（分）',
+    balance_before bigint                                not null comment '消费前余额（分）',
+    balance_after  bigint                                not null comment '消费后余额（分）',
+    description    varchar(512)                           default null comment '消费说明',
+    billing_type   varchar(32)                            not null comment '账单类型：api_call/recharge/refund',
+    create_time    datetime     default current_timestamp not null comment '创建时间',
+    index idx_user (user_id),
+    index idx_billing_type (billing_type),
+    index idx_biz (biz_id)
+) comment '消费账单表' collate = utf8mb4_unicode_ci;
+
+-- 存量库迁移（2026-12-16 双币制：金额列 int→bigint 防溢出；user 加 balance_cents）
+-- 新库直接跑上面的建表语句即可，以下仅对已存在的旧测试库执行一遍
+alter table `user` modify column `miao_coins` bigint default 1000 not null comment '喵币余额（商城货币，注册赠送1000；来源：打卡奖励/充值 1:1 兑换）';
+alter table `user` add column `balance_cents` bigint default 0 not null comment '现金余额（分）：Stripe 充值入账，死斗押金与奖励结算用（不可回兑）' after `miao_coins`;
+alter table `coin_transaction` modify column `amount` bigint not null comment '变动数额（正收入/负支出）';
+alter table `coin_transaction` modify column `balance_after` bigint not null comment '变动后余额';
+alter table `duel` modify column `deposit_per_member` bigint not null comment '每人押金（喵币，押金死斗 100~5000；组队打卡存 0）';
+alter table `duel` modify column `total_pool` bigint default 0 not null comment '当前奖池总额（人数×押金，冗余）';
+alter table `duel` modify column `removed_pool` bigint default 0 not null comment '被移除成员罚没池（结算时按剩余成员天数占比分配）';
+alter table `duel` modify column `daily_shared_out` bigint default 0 not null comment '每日缺卡分成已发总额（结算池扣减防超发；改判扣回时等额回冲）';
+alter table `duel_member` modify column `deposit` bigint not null comment '本人押金（分，入局时快照）';
+alter table `duel_member` modify column `refunded` bigint default 0 not null comment '累计已退金额（每日退还+移除退款）';
+alter table `duel_member` modify column `confiscated` bigint default 0 not null comment '被移除时累计罚没额（解散时按额退还本人，退不完沉没）';
+alter table `billing_record` add column `biz_id` bigint default null comment '关联业务id（死斗id；充值/兑换为空）' after `request_log_id`;
+alter table `billing_record` add index `idx_biz` (biz_id);
